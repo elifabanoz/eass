@@ -9,7 +9,7 @@ class Evidence(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     id: str
-    kind: Literal["hash", "yara", "pe", "ml", "coverage"]
+    kind: Literal["hash", "yara", "pe", "ml", "macro", "archive", "coverage"]
     detail: str = Field(max_length=180)
 
 
@@ -58,6 +58,38 @@ def build_input(scan: SimpleNamespace) -> ReportInput:
             rule = _safe_name(match.get("rule", ""))
             evidence.append(
                 Evidence(id=f"yara-{index}", kind="yara", detail=f"YARA rule {rule} matched.")
+            )
+
+    macros = layers.get("macros", {})
+    if macros.get("status") == "complete":
+        for index, match in enumerate(macros.get("matches", [])[:8]):
+            rule = _safe_name(match.get("rule", ""))
+            evidence.append(
+                Evidence(
+                    id=f"macro-{index}", kind="macro", detail=f"VBA macro matched YARA rule {rule}."
+                )
+            )
+
+    archive = layers.get("archive", {})
+    if archive.get("status") == "complete":
+        # File names come from the archive author and stay out of the report input.
+        for index, member in enumerate(archive.get("flagged", [])[:8]):
+            file_type = _safe_name(member.get("file_type", ""), 16)
+            verdict = "malicious" if member.get("verdict") == "malicious" else "suspicious"
+            evidence.append(
+                Evidence(
+                    id=f"archive-{index}",
+                    kind="archive",
+                    detail=f"Archive file {index + 1} of type {file_type} was scored {verdict}.",
+                )
+            )
+        if archive.get("encrypted"):
+            evidence.append(
+                Evidence(
+                    id="archive-encrypted",
+                    kind="coverage",
+                    detail="The archive contains password-protected files.",
+                )
             )
 
     pe = layers.get("pe", {})

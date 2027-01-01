@@ -15,6 +15,7 @@ from eass.icap.protocol import ProtocolError, encode_chunked, parse_encapsulated
 from eass.icap.server import start_server
 from eass.layers.hashrep import EICAR_PARTS
 from eass.models import Scan
+from tests.test_archive import zip_file
 from tests.test_png import PNG
 
 
@@ -237,6 +238,16 @@ class IcapSocketTests(unittest.IsolatedAsyncioTestCase):
         self.settings.icap_allow_png = False
         response = await self.exchange(request("RESPMOD", PNG))
         self.assertIn(b"HTTP/1.1 403 Forbidden", response)
+
+    async def test_archives_follow_their_contents(self):
+        allowed = ({"a.txt": b"hello"}, {"a.txt": b"hello", "image.png": PNG})
+        blocked = ({"test.com": b"".join(EICAR_PARTS)}, {"image.png": PNG, "a.bin": b"\x00\x01"})
+        for files in allowed:
+            response = await self.exchange(request("RESPMOD", zip_file(files)))
+            self.assertIn(b"ICAP/1.0 204 No Content", response)
+        for files in blocked:
+            response = await self.exchange(request("RESPMOD", zip_file(files)))
+            self.assertIn(b"HTTP/1.1 403 Forbidden", response)
 
     async def test_png_is_blocked_when_a_layer_fails(self):
         with patch("eass.pipeline.yara_scan.scan", side_effect=TimeoutError):

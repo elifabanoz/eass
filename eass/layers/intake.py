@@ -54,6 +54,8 @@ def detect_type(head: bytes) -> str:
             return "pe"
     if head.startswith(b"PK\x03\x04"):
         return "zip"
+    if head.startswith(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"):
+        return "ole"
     if head.startswith(b"%PDF-"):
         return "pdf"
     if head.startswith(b"\x7fELF"):

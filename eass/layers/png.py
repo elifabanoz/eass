@@ -30,3 +30,18 @@ def is_well_formed(data: bytes) -> bool:
             return length == 0 and b"IDAT" in seen and end == len(data)
         offset = end
     return False
+
+
+def only_png_gap(layers: dict) -> bool:
+    """Tell whether valid PNG images are the only content without full support."""
+    if any(layer.get("status") == "error" for layer in layers.values()):
+        return False
+    if layers.get("png", {}).get("well_formed") is True:
+        return True
+    archive = layers.get("archive", {})
+    return (
+        archive.get("status") == "complete"
+        and archive["plain_png"] > 0
+        and archive["stopped"] is None
+        and not (archive["encrypted"] or archive["unreadable"] or archive["unsupported"])
+    )

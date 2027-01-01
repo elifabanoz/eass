@@ -1,8 +1,10 @@
+import io
 import json
 import os
 import socket
 import time
 import urllib.request
+import zipfile
 from pathlib import Path
 from uuid import uuid4
 
@@ -34,15 +36,23 @@ def wait_for(path: str, terminal: set[str], timeout: int = 210):
     raise TimeoutError(f"{path} did not reach {terminal}")
 
 
-def scan_api():
+def eicar_zip() -> bytes:
+    content = io.BytesIO()
+    with zipfile.ZipFile(content, "w") as archive:
+        archive.writestr("readme.txt", "test")
+        archive.writestr("eicar.com.txt", EICAR)
+    return content.getvalue()
+
+
+def scan_api(content: bytes, filename: str):
     boundary = uuid4().hex
     body = (
         (
             f"--{boundary}\r\n"
-            'Content-Disposition: form-data; name="file"; filename="eicar.com.txt"\r\n'
-            "Content-Type: text/plain\r\n\r\n"
+            f'Content-Disposition: form-data; name="file"; filename="{filename}"\r\n'
+            "Content-Type: application/octet-stream\r\n\r\n"
         ).encode()
-        + EICAR
+        + content
         + f"\r\n--{boundary}--\r\n".encode()
     )
     accepted = api_json("/scans", body, f"multipart/form-data; boundary={boundary}")
@@ -50,8 +60,8 @@ def scan_api():
     scan = wait_for(f"/scans/{scan_id}", {"completed", "failed"})
     if scan["status"] != "completed" or scan["result"]["verdict"] != "malicious":
         raise AssertionError("API EICAR scan did not complete as malicious")
-    if scan["result"]["layers"]["hash"]["source"] != "eicar-test":
-        raise AssertionError("API EICAR hash was not recognized")
+    if scan["result"]["layers"]["yara"]["rulesets"] != ["eass", "forge"]:
+        raise AssertionError("YARA rule sets were not loaded")
     return scan_id, scan
 
 
@@ -89,7 +99,13 @@ def scan_icap():
 def main():
     if api_json("/health") != {"status": "ok"}:
         raise AssertionError("API health failed")
-    api_id, api_scan = scan_api()
+    zip_id, zip_scan = scan_api(eicar_zip(), "eicar.zip")
+    if zip_scan["result"]["layers"]["archive"]["flagged"][0]["name"] != "eicar.com.txt":
+        raise AssertionError("EICAR was not found inside the ZIP file")
+    print(f"ZIP scan completed: {zip_id}", flush=True)
+    api_id, api_scan = scan_api(EICAR, "eicar.com.txt")
+    if api_scan["result"]["layers"]["hash"]["source"] != "eicar-test":
+        raise AssertionError("API EICAR hash was not recognized")
     print(f"API scan completed: {api_id}", flush=True)
     api_report = wait_for(f"/scans/{api_id}/report", {"done", "failed", "disabled"})
     print(f"API report: {api_report['status']}", flush=True)

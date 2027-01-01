@@ -19,6 +19,7 @@ from eass.icap.protocol import (
     read_message,
 )
 from eass.layers.intake import remove_quarantined, store_upload
+from eass.layers.png import only_png_gap
 from eass.models import Scan, utc_now
 from eass.pipeline import run_scan
 from eass.report.service import schedule_report
@@ -141,15 +142,6 @@ def _run_and_clean(path: Path, file_type: str, sha256: str) -> dict:
         remove_quarantined(path)
 
 
-def _is_plain_png(result: dict) -> bool:
-    layers = result.get("layers", {})
-    return (
-        result.get("verdict") is None
-        and layers.get("png", {}).get("well_formed") is True
-        and all(layer.get("status") != "error" for layer in layers.values())
-    )
-
-
 class IcapServer:
     def __init__(self) -> None:
         self.active_connections = 0
@@ -243,7 +235,7 @@ class IcapServer:
                     writer, scan_id, result["reasons"][0], infection=verdict == "malicious"
                 )
             elif (verdict in {"clean", "suspicious"} and not partial) or (
-                settings.icap_allow_png and _is_plain_png(result)
+                settings.icap_allow_png and verdict is None and only_png_gap(result["layers"])
             ):
                 await _allow(writer, message)
             else:

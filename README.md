@@ -42,13 +42,13 @@ Without `MALWAREBAZAAR_AUTH_KEY`, online hash lookup and dump refresh are unavai
 1. Upload `C:\Windows\System32\notepad.exe` with `POST /scans` in Swagger.
 2. Use the returned `scan_id` with `GET /scans/{scan_id}` and, when reports are enabled, `GET /scans/{scan_id}/report`.
 3. In another terminal, run `docker compose logs -f --tail=20 worker` to show Celery receiving and completing the task.
-4. Run `python scripts/smoke_live.py` to test the EICAR signature through REST and ICAP. The script checks for `malicious` verdicts and an ICAP block response. EICAR is a test file, not malware.
+4. Run `python scripts/smoke_live.py` to test the EICAR signature through REST, inside a ZIP file, and through ICAP. The script checks for `malicious` verdicts and an ICAP block response. EICAR is a test file, not malware.
 
 ## YARA rules
 
 Two rule sets are used:
 
-- `rules/eass.yar` is kept in this repository. It covers EICAR, process injection API names, PowerShell and WScript downloaders, encoded PowerShell commands, and PDF files that launch a program when opened.
+- `rules/eass.yar` is kept in this repository. It covers EICAR, process injection API names, PowerShell and WScript downloaders, encoded PowerShell commands, PDF files that launch a program when opened, automatic VBA macros, and Office files with a remote template.
 - `rules/forge.yar` is built from the [YARA Forge](https://github.com/YARAHQ/yara-forge) core package. `docker compose up --build` creates it inside the image. It is not committed.
 
 `python -m eass.update_yara` downloads a pinned release, checks its SHA-256, and keeps only rule sets under the Detection Rule License, BSD, Apache 2.0, or MIT licenses. Release `20261227` gives 2,897 of 5,091 rules. Rule sets without a license or under the GPL are removed. To move to a newer release, change `RELEASE` and `RELEASE_SHA256` in `eass/update_yara.py`.
@@ -56,6 +56,22 @@ Two rule sets are used:
 Each match in the scan result keeps the rule author, source, and license. A rule with `high` confidence, or a YARA Forge score of 80 or more, gives a risk score of 100. Other matches give 40, which is `suspicious`. If `rules/forge.yar` is missing, only the local rules run; the `rulesets` field in the result shows which sets were used.
 
 The `coverage` field is `partial` when a file type is not fully supported or a layer failed. A partial scan is never called `clean`, but an indicator that was found is still reported.
+
+## Archives and Office files
+
+Every file inside a ZIP file is written to the quarantine volume under a random name, goes through the same layers, and is then deleted. This includes DOCX, XLSX, and PPTX files, which are ZIP archives. The archive gets the highest risk score found inside it, and the result lists up to 20 flagged files.
+
+| Limit for one scan | Value |
+| --- | ---: |
+| Nested archive levels | 3 |
+| Files | 1,000 |
+| Size of one file | 20 MB |
+| Total unpacked size | 100 MB |
+| Time | 15 seconds |
+
+The archive is `partial`, not `clean`, when a limit is reached, a file is password-protected or unreadable, or data comes before the archive. Files inside an archive are checked against the local hash list only, not MalwareBazaar online.
+
+VBA source is extracted from legacy Office files and from `vbaProject.bin`, then checked with the YARA rules. The presence of a macro alone does not change the verdict.
 
 ## Model training and results
 
@@ -72,9 +88,10 @@ These figures come from `models/ember_full_lgbm.json`. The official EMBER test s
 
 ## Limitations
 
-- ZIP contents are not unpacked and scanned. Analysis of non-PE files is limited.
+- RAR, 7z, and ZIP64 archives and password-protected files are not unpacked. Excel 4.0 macros and DDE fields are not analyzed.
+- Analysis of files other than PE, text, and ZIP is limited.
 - YARA rules cover known patterns only, and detection rates were not measured on live malware. No hash match does not establish that a file is safe.
-- With the default `ICAP_FAIL_MODE=closed`, ICAP blocks file types without full support, including PDF and ZIP. PNG files are allowed if no layer failed, nothing matched, and the file structure is valid with no data after the image. Set `ICAP_ALLOW_PNG=false` to block them too. The recorded verdict stays empty, not `clean`.
+- With the default `ICAP_FAIL_MODE=closed`, ICAP blocks file types without full support, including PDF and Office files with macros. A ZIP file follows its contents. PNG files are allowed if no layer failed, nothing matched, and the file structure is valid with no data after the image. Set `ICAP_ALLOW_PNG=false` to block them too. The recorded verdict stays empty, not `clean`.
 - Report recommendations do not automatically quarantine or release files.
 - This Compose setup is for a local demo. `compose.vps.yaml` is deployment preparation; a VPS deployment has not been verified.
 
@@ -88,4 +105,4 @@ python -m pytest -q
 python -c "import eass.api, eass.worker, eass.icap.server"
 ```
 
-The latest local run passed all 97 tests and Ruff checks. GitHub Actions runs the same lint and test commands; check the workflow result for the current commit.
+The latest local run passed all 117 tests and Ruff checks. GitHub Actions runs the same commands, then builds the Docker images and runs the live smoke test; check the workflow result for the current commit.

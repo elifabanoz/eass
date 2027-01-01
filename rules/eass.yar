@@ -87,3 +87,42 @@ rule PDF_Launch_On_Open
     condition:
         uint32be(0) == 0x25504446 and $open and $launch
 }
+
+rule VBA_AutoExec_Launch
+{
+    meta:
+        description = "VBA macro that runs automatically and starts a program or download"
+        confidence = "medium"
+        category = "macro-downloader"
+    strings:
+        $vba = "Attribute VB_" ascii nocase
+        $auto = /\b(AutoOpen|Auto_Open|AutoExec|AutoClose|Auto_Close|Document_Open|Document_Close|Workbook_Open|Workbook_BeforeClose)\b/ ascii nocase
+        $run1 = /\bShell\s*[("]/ ascii nocase
+        $run2 = "WScript.Shell" ascii nocase
+        $run3 = "Shell.Application" ascii nocase
+        $run4 = "Win32_Process" ascii nocase
+        $run5 = "URLDownloadToFile" ascii nocase
+        $run6 = "MSXML2." ascii nocase
+        $run7 = "WinHttp.WinHttpRequest" ascii nocase
+        $run8 = "powershell" ascii nocase
+    condition:
+        $vba and $auto and any of ($run*)
+}
+
+rule OOXML_Remote_Template
+{
+    meta:
+        description = "Office relationship that loads a template from a remote address"
+        confidence = "medium"
+        category = "document-remote-template"
+    strings:
+        $type = "/attachedTemplate" ascii nocase
+        $target = /Target\s{0,4}=\s{0,4}["'](https?:|\\\\)/ ascii nocase
+        $external = /TargetMode\s{0,4}=\s{0,4}["']External["']/ ascii nocase
+    condition:
+        filesize < 1MB and
+        for any i in (1..#type) : (
+            $target in (@type[i] - 600..@type[i] + 600) and
+            $external in (@type[i] - 600..@type[i] + 600)
+        )
+}

@@ -1,4 +1,3 @@
-LIMITED_TYPES = {"zip", "unknown", "pdf", "elf", "png"}
 SUSPICIOUS_SCORE = 30
 MALICIOUS_SCORE = 80
 MAX_ENTROPY_POINTS = 30
@@ -15,16 +14,36 @@ def _yara_points(meta: dict) -> int:
     return 40
 
 
-def _coverage_gap(file_type: str, layers: dict) -> str | None:
+def _archive_gaps(archive: dict) -> list[str]:
+    if archive.get("status") != "complete":
+        return ["Archive contents were not analyzed"]
+    gaps = []
+    if archive["encrypted"]:
+        gaps.append(f"Password-protected archive files: {archive['encrypted']}")
+    if archive["unreadable"]:
+        gaps.append(f"Unreadable archive parts: {archive['unreadable']}")
+    if archive["stopped"]:
+        gaps.append(f"Archive scan stopped: {archive['stopped']}")
+    if limited := archive["unsupported"] + archive["plain_png"]:
+        gaps.append(f"Archive files without full support: {limited}")
+    return gaps
+
+
+def _coverage_gaps(file_type: str, layers: dict) -> list[str]:
+    gaps = []
     if file_type == "zip":
-        return "Archive contents were not analyzed"
-    if file_type in {"pdf", "elf", "png"}:
-        return "Only hash and YARA checks support this file type"
-    if file_type in LIMITED_TYPES:
-        return "File type is unsupported"
-    if any(result.get("status") == "error" for result in layers.values()):
-        return "One or more analysis layers failed"
-    return None
+        gaps = _archive_gaps(layers.get("archive", {}))
+    elif file_type == "ole":
+        if layers.get("macros", {}).get("encrypted"):
+            gaps.append("Document is password-protected")
+        gaps.append("Only hash, YARA and macro checks support this file type")
+    elif file_type in {"pdf", "elf", "png"}:
+        gaps = ["Only hash and YARA checks support this file type"]
+    elif file_type == "unknown":
+        gaps = ["File type is unsupported"]
+    if not gaps and any(result.get("status") == "error" for result in layers.values()):
+        gaps = ["One or more analysis layers failed"]
+    return gaps
 
 
 def score_layers(file_type: str, layers: dict) -> dict:
@@ -46,7 +65,8 @@ def score_layers(file_type: str, layers: dict) -> dict:
         reasons.append("SHA-256 found in MalwareBazaar")
 
     counted_imports = set()
-    for match in yara_result.get("matches", []):
+    matches = [*yara_result.get("matches", []), *layers.get("macros", {}).get("matches", [])]
+    for match in matches:
         meta = match.get("meta", {})
         score = max(score, _yara_points(meta))
         if meta.get("category") == "process-injection-indicators":
@@ -86,10 +106,14 @@ def score_layers(file_type: str, layers: dict) -> dict:
             score = min(100, score + 5)
             reasons.append("PE timestamp is absent or in the future")
 
-    gap = _coverage_gap(file_type, layers)
-    coverage = "partial" if gap else "complete"
-    if gap and score < SUSPICIOUS_SCORE:
-        return {"verdict": None, "score": None, "reasons": [gap], "coverage": coverage}
+    for member in layers.get("archive", {}).get("flagged", []):
+        score = max(score, member["score"])
+        reasons.append(f"Archive file {member['name']}: {member['reasons'][0]}")
+
+    gaps = _coverage_gaps(file_type, layers)
+    coverage = "partial" if gaps else "complete"
+    if gaps and score < SUSPICIOUS_SCORE:
+        return {"verdict": None, "score": None, "reasons": gaps, "coverage": coverage}
     verdict = (
         "malicious"
         if score >= MALICIOUS_SCORE
@@ -97,8 +121,7 @@ def score_layers(file_type: str, layers: dict) -> dict:
         if score >= SUSPICIOUS_SCORE
         else "clean"
     )
-    if gap:
-        reasons.append(gap)
+    reasons.extend(gaps)
     if not reasons:
         reasons.append("No indicators found in the completed checks")
     return {"verdict": verdict, "score": score, "reasons": reasons, "coverage": coverage}

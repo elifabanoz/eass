@@ -2,7 +2,7 @@ import logging
 from pathlib import Path
 
 from eass.config import get_settings
-from eass.layers import hashrep, ml, pe_static, png, yara_scan
+from eass.layers import archive, hashrep, macros, ml, pe_static, png, yara_scan
 from eass.scoring import score_layers
 
 logger = logging.getLogger(__name__)
@@ -14,23 +14,36 @@ def rule_paths() -> list[Path]:
     return [path for path in (RULE_PATH, FORGE_RULE_PATH) if path.exists() or path == RULE_PATH]
 
 
-def run_scan(path: Path, file_type: str, sha256: str) -> dict:
+def _check_malwarebazaar(sha256: str, depth: int) -> dict:
+    if depth > 1:
+        return {"status": "skipped", "reason": "archive members use the local hash list"}
+    return hashrep.check_malwarebazaar(sha256, get_settings().malwarebazaar_key)
+
+
+def _run_layers(
+    path: Path, file_type: str, sha256: str, budget: archive.Budget, depth: int
+) -> dict:
+    skipped = {"status": "skipped"}
     layers = {}
     for name, action in (
         ("hash", lambda: hashrep.check_local(sha256, get_settings().hash_list_path)),
-        (
-            "malwarebazaar",
-            lambda: hashrep.check_malwarebazaar(sha256, get_settings().malwarebazaar_key),
-        ),
+        ("malwarebazaar", lambda: _check_malwarebazaar(sha256, depth)),
         ("yara", lambda: yara_scan.scan(path, *rule_paths())),
-        ("png", lambda: png.analyze(path) if file_type == "png" else {"status": "skipped"}),
-        ("pe", lambda: pe_static.analyze(path) if file_type == "pe" else {"status": "skipped"}),
+        ("png", lambda: png.analyze(path) if file_type == "png" else skipped),
+        ("macros", lambda: macros.analyze(path, rule_paths()) if file_type == "ole" else skipped),
+        ("pe", lambda: pe_static.analyze(path) if file_type == "pe" else skipped),
         (
             "ml",
             lambda: (
                 ml.analyze(path, get_settings().model_dir)
                 if file_type == "pe"
                 else {"status": "skipped", "reason": "not a PE file"}
+            ),
+        ),
+        (
+            "archive",
+            lambda: (
+                archive.analyze(path, _run_layers, budget, depth) if file_type == "zip" else skipped
             ),
         ),
     ):
@@ -40,3 +53,7 @@ def run_scan(path: Path, file_type: str, sha256: str) -> dict:
             logger.warning("%s layer failed: %s", name, type(exc).__name__)
             layers[name] = {"status": "error", "error": type(exc).__name__}
     return {"layers": layers, **score_layers(file_type, layers)}
+
+
+def run_scan(path: Path, file_type: str, sha256: str) -> dict:
+    return _run_layers(path, file_type, sha256, archive.Budget(), depth=1)
