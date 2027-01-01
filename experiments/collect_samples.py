@@ -101,7 +101,10 @@ def read_manifest(path: Path) -> list[dict]:
 def download(auth_key: str, sha256: str, directory: Path) -> bool:
     body = call(auth_key, MAX_SAMPLE_BYTES * 2, query="get_file", sha256_hash=sha256)
     if not body.startswith(b"PK"):
-        return False
+        status = json.loads(body).get("query_status")
+        if status == "file_not_found":
+            return False
+        raise ValueError(f"MalwareBazaar returned {status}")
     target = directory / f"{sha256}.zip"
     target.write_bytes(body)
     target.chmod(0o400)

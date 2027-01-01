@@ -103,6 +103,17 @@ python -m experiments.eval_detection --malicious samples --benign benign --outpu
 
 `collect_samples` needs `MALWAREBAZAAR_AUTH_KEY` and takes a quarter of each target per run, so weekly runs spread the collection over a month. Results are written as `results.csv`, `summary.json`, and `summary.md` with 95% confidence intervals.
 
+### Samples from earlier months
+
+`experiments/collect_history.py` collects the same number of PE samples for each month, so detection can be compared over time. Sign in at the [MalwareBazaar export page](https://bazaar.abuse.ch/export/) and download the full CSV dump first.
+
+```bash
+python -m experiments.collect_history --catalog full.csv.zip --output history --dry-run
+python -m experiments.collect_history --catalog full.csv.zip --output history
+```
+
+The default is 300 samples for each month from January 2024 to December 2026, 10,800 in total. One run makes at most 1,900 requests because MalwareBazaar allows 2,000 downloads per day. Run the same command again on the next day to continue. Months take turns, a named family is limited to 10% of a month, and the selection is fixed by the catalog and `--seed`. Keep the same catalog file until the collection is complete.
+
 ## Limitations
 
 - RAR, 7z, and ZIP64 archives and password-protected files are not unpacked. Excel 4.0 macros and DDE fields are not analyzed.
@@ -122,4 +133,4 @@ python -m pytest -q
 python -c "import eass.api, eass.worker, eass.icap.server"
 ```
 
-The latest local run passed all 132 tests and Ruff checks. GitHub Actions runs the same commands, then builds the Docker images and runs the live smoke test; check the workflow result for the current commit.
+The latest local run passed all 139 tests and Ruff checks. GitHub Actions runs the same commands, then builds the Docker images and runs the live smoke test; check the workflow result for the current commit.
