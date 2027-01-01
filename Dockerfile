@@ -11,5 +11,6 @@ RUN pip install --no-cache-dir '.[ml]' && groupadd -g 10001 eass && useradd -r -
     && mkdir /quarantine /hashes && chown eass:eass /quarantine /hashes
 RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 \
     && rm -rf /var/lib/apt/lists/*
+RUN python -m eass.update_yara
 USER eass:eass
 

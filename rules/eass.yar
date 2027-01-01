@@ -23,3 +23,67 @@ rule Injection_API_Strings
         uint16(0) == 0x5A4D and all of them
 }
 
+rule PowerShell_Download_Execute
+{
+    meta:
+        description = "PowerShell text that downloads content and runs it in memory"
+        confidence = "medium"
+        category = "script-downloader"
+    strings:
+        $run1 = /\biex\b/ ascii wide nocase
+        $run2 = "Invoke-Expression" ascii wide nocase
+        $get1 = ".DownloadString(" ascii wide nocase
+        $get2 = ".DownloadData(" ascii wide nocase
+        $get3 = "Invoke-WebRequest" ascii wide nocase
+        $get4 = "Invoke-RestMethod" ascii wide nocase
+        $get5 = /\b(iwr|irm)\s+["'(]?https?:/ ascii wide nocase
+        $html1 = "<html" ascii wide nocase
+        $html2 = "<!doctype html" ascii wide nocase
+    condition:
+        filesize < 2MB and uint16(0) != 0x5A4D and
+        not (for any of ($html*) : (@ < 1024)) and
+        any of ($run*) and any of ($get*)
+}
+
+rule PowerShell_Encoded_Command
+{
+    meta:
+        description = "PowerShell started with a long Base64 command"
+        confidence = "medium"
+        category = "script-obfuscation"
+    strings:
+        $command = /powershell(\.exe)?["']?\s[^\r\n]{0,200}-e(nc|ncodedcommand|c)?\s+["']?[A-Za-z0-9+\/]{100}/ ascii wide nocase
+    condition:
+        filesize < 2MB and uint16(0) != 0x5A4D and $command
+}
+
+rule WScript_Download_Execute
+{
+    meta:
+        description = "JScript or VBScript that downloads a file, saves it and runs it"
+        confidence = "medium"
+        category = "script-downloader"
+    strings:
+        $http1 = "MSXML2.XMLHTTP" ascii wide nocase
+        $http2 = "MSXML2.ServerXMLHTTP" ascii wide nocase
+        $http3 = "WinHttp.WinHttpRequest" ascii wide nocase
+        $save = "ADODB.Stream" ascii wide nocase
+        $run1 = "WScript.Shell" ascii wide nocase
+        $run2 = "Shell.Application" ascii wide nocase
+    condition:
+        filesize < 2MB and uint16(0) != 0x5A4D and
+        any of ($http*) and $save and any of ($run*)
+}
+
+rule PDF_Launch_On_Open
+{
+    meta:
+        description = "PDF with an automatic action and a Launch action"
+        confidence = "medium"
+        category = "document-auto-action"
+    strings:
+        $open = /\/(OpenAction|AA)[\s<\[\/0-9]/ ascii
+        $launch = /\/S\s*\/Launch\b/ ascii
+    condition:
+        uint32be(0) == 0x25504446 and $open and $launch
+}

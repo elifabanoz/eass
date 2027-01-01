@@ -16,3 +16,5 @@ jobs:
       - run: ruff check .
       - run: ruff format --check .
       - run: python -m pytest -q
+      - run: python -m eass.update_yara
+      - run: python -m pytest -q tests/test_yara.py tests/test_pipeline.py

@@ -3,15 +3,35 @@ from pathlib import Path
 
 import yara
 
+# Third-party licenses require the author and source to stay with each match.
+META_FIELDS = (
+    "confidence",
+    "category",
+    "description",
+    "score",
+    "author",
+    "reference",
+    "source_url",
+    "license_url",
+)
+
 
 @lru_cache(maxsize=4)
-def compile_rules(path: Path) -> yara.Rules:
-    return yara.compile(filepath=str(path))
+def compile_rules(*paths: Path) -> yara.Rules:
+    return yara.compile(filepaths={path.stem: str(path) for path in paths})
 
 
-def scan(path: Path, rule_path: Path) -> dict:
-    matches = compile_rules(rule_path).match(filepath=str(path), timeout=10)
+def scan(path: Path, *rule_paths: Path) -> dict:
+    matches = compile_rules(*rule_paths).match(filepath=str(path), timeout=10)
     return {
         "status": "complete",
-        "matches": [{"rule": match.rule, "meta": match.meta} for match in matches],
+        "rulesets": [rule_path.stem for rule_path in rule_paths],
+        "matches": [
+            {
+                "rule": match.rule,
+                "ruleset": match.namespace,
+                "meta": {key: match.meta[key] for key in META_FIELDS if key in match.meta},
+            }
+            for match in matches
+        ],
     }

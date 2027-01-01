@@ -7,6 +7,11 @@ from eass.scoring import score_layers
 
 logger = logging.getLogger(__name__)
 RULE_PATH = Path(__file__).resolve().parent.parent / "rules" / "eass.yar"
+FORGE_RULE_PATH = RULE_PATH.with_name("forge.yar")
+
+
+def rule_paths() -> list[Path]:
+    return [path for path in (RULE_PATH, FORGE_RULE_PATH) if path.exists() or path == RULE_PATH]
 
 
 def run_scan(path: Path, file_type: str, sha256: str) -> dict:
@@ -17,7 +22,7 @@ def run_scan(path: Path, file_type: str, sha256: str) -> dict:
             "malwarebazaar",
             lambda: hashrep.check_malwarebazaar(sha256, get_settings().malwarebazaar_key),
         ),
-        ("yara", lambda: yara_scan.scan(path, RULE_PATH)),
+        ("yara", lambda: yara_scan.scan(path, *rule_paths())),
         ("pe", lambda: pe_static.analyze(path) if file_type == "pe" else {"status": "skipped"}),
         (
             "ml",

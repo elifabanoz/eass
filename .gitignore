@@ -9,5 +9,6 @@ __pycache__/
 quarantine/
 data/
 rules/hashes.txt
+rules/forge.yar
 *.db
 

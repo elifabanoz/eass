@@ -4,6 +4,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from eass.layers.intake import detect_type
 from eass.pipeline import run_scan
 
 
@@ -38,6 +39,14 @@ class PipelineTests(unittest.TestCase):
                 result = run_scan(path, "text", hashlib.sha256(data).hexdigest())
         self.assertEqual(result["layers"]["malwarebazaar"]["status"], "error")
         self.assertEqual(result["layers"]["yara"]["status"], "complete")
+
+    def test_downloader_script_is_not_called_clean(self):
+        data = ("I" + "EX (New-Object Net.WebClient).Download" + "String('a')").encode("utf-16")
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "sample"
+            path.write_bytes(data)
+            result = run_scan(path, detect_type(data), hashlib.sha256(data).hexdigest())
+        self.assertEqual(result["verdict"], "suspicious")
 
 
 if __name__ == "__main__":

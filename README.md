@@ -19,7 +19,7 @@ The REST path is `POST /scans` → a `queued` PostgreSQL record → a Celery tas
 
 ## Run locally
 
-Docker Desktop with Linux containers is required. The first build needs internet access to build images and fetch the EMBER feature extractor. Model files are included under `models/`.
+Docker Desktop with Linux containers is required. The first build needs internet access to build images and fetch the EMBER feature extractor and YARA Forge rules. Model files are included under `models/`.
 
 From PowerShell:
 
@@ -44,6 +44,19 @@ Without `MALWAREBAZAAR_AUTH_KEY`, online hash lookup and dump refresh are unavai
 3. In another terminal, run `docker compose logs -f --tail=20 worker` to show Celery receiving and completing the task.
 4. Run `python scripts/smoke_live.py` to test the EICAR signature through REST and ICAP. The script checks for `malicious` verdicts and an ICAP block response. EICAR is a test file, not malware.
 
+## YARA rules
+
+Two rule sets are used:
+
+- `rules/eass.yar` is kept in this repository. It covers EICAR, process injection API names, PowerShell and WScript downloaders, encoded PowerShell commands, and PDF files that launch a program when opened.
+- `rules/forge.yar` is built from the [YARA Forge](https://github.com/YARAHQ/yara-forge) core package. `docker compose up --build` creates it inside the image. It is not committed.
+
+`python -m eass.update_yara` downloads a pinned release, checks its SHA-256, and keeps only rule sets under the Detection Rule License, BSD, Apache 2.0, or MIT licenses. Release `20261227` gives 2,897 of 5,091 rules. Rule sets without a license or under the GPL are removed. To move to a newer release, change `RELEASE` and `RELEASE_SHA256` in `eass/update_yara.py`.
+
+Each match in the scan result keeps the rule author, source, and license. A rule with `high` confidence, or a YARA Forge score of 80 or more, gives a risk score of 100. Other matches give 40, which is `suspicious`. If `rules/forge.yar` is missing, only the local rules run; the `rulesets` field in the result shows which sets were used.
+
+The `coverage` field is `partial` when a file type is not fully supported or a layer failed. A partial scan is never called `clean`, but an indicator that was found is still reported.
+
 ## Model training and results
 
 The full PE model used at runtime averages the outputs of two LightGBM models trained on features from [EMBER 2018 v2](https://github.com/elastic/ember) and [BODMAS](https://whyisyoung.github.io/BODMAS/). The EMBER selection contained 100,000 benign and 100,000 malicious records: 160,000 for fitting and 40,000 for validation. Another 20,049 BODMAS records from August–October 2019 were used for fitting, and 16,371 from November–December 2019 for validation. The models were trained on extracted features, not raw EXE files.
@@ -60,7 +73,8 @@ These figures come from `models/ember_full_lgbm.json`. The official EMBER test s
 ## Limitations
 
 - ZIP contents are not unpacked and scanned. Analysis of non-PE files is limited.
-- The local YARA rules have limited coverage. No hash match does not establish that a file is safe.
+- YARA rules cover known patterns only, and detection rates were not measured on live malware. No hash match does not establish that a file is safe.
+- With the default `ICAP_FAIL_MODE=closed`, ICAP blocks file types without full support, including PNG, PDF, and ZIP.
 - Report recommendations do not automatically quarantine or release files.
 - This Compose setup is for a local demo. `compose.vps.yaml` is deployment preparation; a VPS deployment has not been verified.
 
@@ -74,4 +88,4 @@ python -m pytest -q
 python -c "import eass.api, eass.worker, eass.icap.server"
 ```
 
-The latest local run passed all 70 tests and Ruff checks. GitHub Actions runs the same lint and test commands; check the workflow result for the current commit.
+The latest local run passed all 92 tests and Ruff checks. GitHub Actions runs the same lint and test commands; check the workflow result for the current commit.
