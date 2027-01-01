@@ -1,6 +1,7 @@
 import codecs
 import hashlib
 import os
+import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 from uuid import uuid4
@@ -44,7 +45,10 @@ def _is_text(head: bytes) -> bool:
     except UnicodeDecodeError:
         return False
     value = value.removeprefix("\ufeff")
-    return bool(value) and all(char.isprintable() or char in "\r\n\t" for char in value)
+    # Word stores bullets as private-use characters, so only control characters are rejected.
+    return bool(value) and not any(
+        unicodedata.category(char) == "Cc" and char not in "\r\n\t" for char in value
+    )
 
 
 def detect_type(head: bytes) -> str:
@@ -62,6 +66,12 @@ def detect_type(head: bytes) -> str:
         return "elf"
     if head.startswith(b"\x89PNG\r\n\x1a\n"):
         return "png"
+    if head.startswith(b"\xff\xd8\xff"):
+        return "jpeg"
+    if head.startswith((b"GIF87a", b"GIF89a")):
+        return "gif"
+    if head.startswith(b"RIFF") and head[8:12] == b"WEBP":
+        return "webp"
     if _is_text(head):
         return "text"
     return "unknown"

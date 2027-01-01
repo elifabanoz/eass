@@ -18,8 +18,8 @@ from eass.icap.protocol import (
     read_head,
     read_message,
 )
+from eass.layers.image import only_image_gap
 from eass.layers.intake import remove_quarantined, store_upload
-from eass.layers.png import only_png_gap
 from eass.models import Scan, utc_now
 from eass.pipeline import run_scan
 from eass.report.service import schedule_report
@@ -235,7 +235,7 @@ class IcapServer:
                     writer, scan_id, result["reasons"][0], infection=verdict == "malicious"
                 )
             elif (verdict in {"clean", "suspicious"} and not partial) or (
-                settings.icap_allow_png and verdict is None and only_png_gap(result["layers"])
+                settings.icap_allow_images and verdict is None and only_image_gap(result["layers"])
             ):
                 await _allow(writer, message)
             else:

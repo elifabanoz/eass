@@ -91,7 +91,7 @@ These figures come from `models/ember_full_lgbm.json`. The official EMBER test s
 - RAR, 7z, and ZIP64 archives and password-protected files are not unpacked. Excel 4.0 macros and DDE fields are not analyzed.
 - Analysis of files other than PE, text, and ZIP is limited.
 - YARA rules cover known patterns only, and detection rates were not measured on live malware. No hash match does not establish that a file is safe.
-- With the default `ICAP_FAIL_MODE=closed`, ICAP blocks file types without full support, including PDF and Office files with macros. A ZIP file follows its contents. PNG files are allowed if no layer failed, nothing matched, and the file structure is valid with no data after the image. Set `ICAP_ALLOW_PNG=false` to block them too. The recorded verdict stays empty, not `clean`.
+- With the default `ICAP_FAIL_MODE=closed`, ICAP blocks file types without full support, including PDF and Office files with macros. A ZIP file follows its contents. PNG, JPEG, GIF, and WebP images are allowed if no layer failed, nothing matched, and the file structure is valid with no data after the image. Set `ICAP_ALLOW_IMAGES=false` to block them too. The recorded verdict stays empty, not `clean`. This check finds appended or broken data. It does not find exploits against image decoders.
 - Report recommendations do not automatically quarantine or release files.
 - This Compose setup is for a local demo. `compose.vps.yaml` is deployment preparation; a VPS deployment has not been verified.
 
@@ -105,4 +105,4 @@ python -m pytest -q
 python -c "import eass.api, eass.worker, eass.icap.server"
 ```
 
-The latest local run passed all 117 tests and Ruff checks. GitHub Actions runs the same commands, then builds the Docker images and runs the live smoke test; check the workflow result for the current commit.
+The latest local run passed all 121 tests and Ruff checks. GitHub Actions runs the same commands, then builds the Docker images and runs the live smoke test; check the workflow result for the current commit.

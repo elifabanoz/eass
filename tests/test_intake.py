@@ -56,6 +56,12 @@ class IntakeTests(unittest.TestCase):
     def test_truncated_character_in_short_file_is_not_text(self):
         self.assertEqual(detect_type("\u015f".encode()[:1]), "unknown")
 
+    def test_special_spaces_and_bullets_are_text(self):
+        for value in ("10\u00a0km", "<w:lvlText w:val='\uf0b7'/>", "a\u200db"):
+            with self.subTest(value=ascii(value)):
+                self.assertEqual(detect_type(value.encode()), "text")
+        self.assertEqual(detect_type(b"text\x00\x01"), "unknown")
+
     def test_byte_order_marks_are_text(self):
         for encoding in ("utf-8-sig", "utf-16"):
             with self.subTest(encoding=encoding):

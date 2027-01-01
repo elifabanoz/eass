@@ -9,8 +9,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from uuid import uuid4
 
+from eass.layers.image import only_image_gap
 from eass.layers.intake import HEAD_BYTES, detect_type, remove_quarantined
-from eass.layers.png import only_png_gap
 
 MAX_DEPTH = 3
 MAX_FILES = 1000
@@ -115,7 +115,7 @@ def analyze(path: Path, scan_member: ScanMember, budget: Budget, depth: int) -> 
         "encrypted": 0,
         "unreadable": 0,
         "unsupported": 0,
-        "plain_png": 0,
+        "plain_images": 0,
         "stopped": None,
         "flagged": [],
     }
@@ -161,7 +161,7 @@ def analyze(path: Path, scan_member: ScanMember, budget: Budget, depth: int) -> 
                         }
                     )
                 if result["coverage"] == "partial":
-                    key = "plain_png" if only_png_gap(result["layers"]) else "unsupported"
+                    key = "plain_images" if only_image_gap(result["layers"]) else "unsupported"
                     summary[key] += 1
     except LimitReached as exc:
         summary["stopped"] = str(exc)

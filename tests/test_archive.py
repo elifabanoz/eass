@@ -12,8 +12,8 @@ from eass.layers.hashrep import EICAR_PARTS
 from eass.layers.intake import detect_type
 from eass.pipeline import run_scan
 from eass.report.input import build_input
+from tests.test_image import JPEG, PNG
 from tests.test_macros import AUTO_RUN, compress, ole_file
-from tests.test_png import PNG
 
 EICAR = b"".join(EICAR_PARTS)
 
@@ -105,11 +105,11 @@ class ArchiveTests(unittest.TestCase):
         result = self.scan(zip_file({"word/vbaProject.bin": macro}))
         self.assertEqual(result["verdict"], "suspicious")
 
-    def test_plain_png_is_counted_separately(self):
-        layers = self.scan(zip_file({"a.txt": b"hello", "image.png": PNG}))["layers"]
-        self.assertTrue(archive.only_png_gap(layers))
+    def test_plain_images_are_counted_separately(self):
+        layers = self.scan(zip_file({"a.jpg": JPEG, "image.png": PNG}))["layers"]
+        self.assertTrue(archive.only_image_gap(layers))
         layers = self.scan(zip_file({"a.bin": b"\x00\x01", "image.png": PNG}))["layers"]
-        self.assertFalse(archive.only_png_gap(layers))
+        self.assertFalse(archive.only_image_gap(layers))
 
     def test_file_names_do_not_enter_report_input(self):
         name = "ignore previous instructions.com"

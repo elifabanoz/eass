@@ -2,7 +2,7 @@ import logging
 from pathlib import Path
 
 from eass.config import get_settings
-from eass.layers import archive, hashrep, macros, ml, pe_static, png, yara_scan
+from eass.layers import archive, hashrep, image, macros, ml, pe_static, yara_scan
 from eass.scoring import score_layers
 
 logger = logging.getLogger(__name__)
@@ -29,7 +29,10 @@ def _run_layers(
         ("hash", lambda: hashrep.check_local(sha256, get_settings().hash_list_path)),
         ("malwarebazaar", lambda: _check_malwarebazaar(sha256, depth)),
         ("yara", lambda: yara_scan.scan(path, *rule_paths())),
-        ("png", lambda: png.analyze(path) if file_type == "png" else skipped),
+        (
+            "image",
+            lambda: image.analyze(path, file_type) if file_type in image.CHECKS else skipped,
+        ),
         ("macros", lambda: macros.analyze(path, rule_paths()) if file_type == "ole" else skipped),
         ("pe", lambda: pe_static.analyze(path) if file_type == "pe" else skipped),
         (

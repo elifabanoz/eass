@@ -67,7 +67,7 @@ class ScoringTests(unittest.TestCase):
         self.assertIn("0.920", result["reasons"][0])
 
     def test_yara_match_survives_partial_coverage(self):
-        for file_type in ("pdf", "elf", "zip", "png", "unknown"):
+        for file_type in ("pdf", "elf", "zip", "png", "jpeg", "unknown"):
             with self.subTest(file_type=file_type):
                 result = score_layers(file_type, yara_match(confidence="medium"))
                 self.assertEqual(result["verdict"], "suspicious")

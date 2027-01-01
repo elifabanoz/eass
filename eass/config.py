@@ -18,7 +18,7 @@ class Settings:
     icap_scan_timeout_seconds: float
     icap_suspicious_action: str
     icap_fail_mode: str
-    icap_allow_png: bool
+    icap_allow_images: bool
     reports_enabled: bool
     offline_mode: bool
     llm_base_url: str
@@ -44,7 +44,7 @@ def get_settings() -> Settings:
         icap_scan_timeout_seconds=float(os.getenv("ICAP_SCAN_TIMEOUT_SECONDS", "30")),
         icap_suspicious_action=os.getenv("ICAP_SUSPICIOUS_ACTION", "block"),
         icap_fail_mode=os.getenv("ICAP_FAIL_MODE", "closed"),
-        icap_allow_png=os.getenv("ICAP_ALLOW_PNG", "true").lower() == "true",
+        icap_allow_images=os.getenv("ICAP_ALLOW_IMAGES", "true").lower() == "true",
         reports_enabled=os.getenv("REPORTS_ENABLED", "false").lower() == "true",
         offline_mode=os.getenv("OFFLINE_MODE", "true").lower() == "true",
         llm_base_url=os.getenv("LLM_BASE_URL", "http://127.0.0.1:11434/v1"),

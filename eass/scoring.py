@@ -1,3 +1,4 @@
+IMAGE_TYPES = {"png", "jpeg", "gif", "webp"}
 SUSPICIOUS_SCORE = 30
 MALICIOUS_SCORE = 80
 MAX_ENTROPY_POINTS = 30
@@ -24,7 +25,7 @@ def _archive_gaps(archive: dict) -> list[str]:
         gaps.append(f"Unreadable archive parts: {archive['unreadable']}")
     if archive["stopped"]:
         gaps.append(f"Archive scan stopped: {archive['stopped']}")
-    if limited := archive["unsupported"] + archive["plain_png"]:
+    if limited := archive["unsupported"] + archive["plain_images"]:
         gaps.append(f"Archive files without full support: {limited}")
     return gaps
 
@@ -37,7 +38,7 @@ def _coverage_gaps(file_type: str, layers: dict) -> list[str]:
         if layers.get("macros", {}).get("encrypted"):
             gaps.append("Document is password-protected")
         gaps.append("Only hash, YARA and macro checks support this file type")
-    elif file_type in {"pdf", "elf", "png"}:
+    elif file_type in {"pdf", "elf", *IMAGE_TYPES}:
         gaps = ["Only hash and YARA checks support this file type"]
     elif file_type == "unknown":
         gaps = ["File type is unsupported"]
