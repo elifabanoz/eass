@@ -86,6 +86,23 @@ Both models used 700 trees, 127 leaves, and a 0.05 learning rate. The second mod
 
 These figures come from `models/ember_full_lgbm.json`. The official EMBER test set and BODMAS 2020 data were viewed during earlier experiments, so these are exploratory results rather than a fully blind final test. They do not guarantee performance on current real-world files. Training and evaluation scripts are in `experiments/`; the training datasets are not included in this repository.
 
+## Detection evaluation
+
+`experiments/collect_samples.py` and `experiments/eval_detection.py` measure detection on recent malware. No results are published yet. The comparison covers local YARA rules, all YARA rules, the ML model alone, the full pipeline, and optionally ClamAV. Hash lookups are disabled because the samples come from the same source as the hash list.
+
+Use an isolated Linux virtual machine without shared folders or a shared clipboard. Samples are never run. They stay in encrypted ZIP files and are unpacked one at a time during the scan. The evaluation refuses to read malicious samples while the machine has a network route.
+
+```bash
+python -m pip install ".[ml,eval]" && python -m eass.update_yara
+docker run -d --read-only --tmpfs /tmp -p 127.0.0.1:8090:8090 eass-ember:local
+export EMBER_EXTRACTOR_URL=http://127.0.0.1:8090/features
+python -m experiments.collect_samples --output samples
+# Disconnect the network before the next command.
+python -m experiments.eval_detection --malicious samples --benign benign --output results
+```
+
+`collect_samples` needs `MALWAREBAZAAR_AUTH_KEY` and takes a quarter of each target per run, so weekly runs spread the collection over a month. Results are written as `results.csv`, `summary.json`, and `summary.md` with 95% confidence intervals.
+
 ## Limitations
 
 - RAR, 7z, and ZIP64 archives and password-protected files are not unpacked. Excel 4.0 macros and DDE fields are not analyzed.
@@ -105,4 +122,4 @@ python -m pytest -q
 python -c "import eass.api, eass.worker, eass.icap.server"
 ```
 
-The latest local run passed all 121 tests and Ruff checks. GitHub Actions runs the same commands, then builds the Docker images and runs the live smoke test; check the workflow result for the current commit.
+The latest local run passed all 132 tests and Ruff checks. GitHub Actions runs the same commands, then builds the Docker images and runs the live smoke test; check the workflow result for the current commit.
