@@ -213,6 +213,16 @@ class IcapSocketTests(unittest.IsolatedAsyncioTestCase):
             response = await self.exchange(request("RESPMOD", b"ordinary text"))
         self.assertIn(b"ICAP/1.0 204 No Content", response)
 
+    async def test_partial_scan_follows_fail_mode_when_suspicious_is_allowed(self):
+        self.settings.icap_suspicious_action = "allow"
+        result = {"verdict": "suspicious", "reasons": ["test"], "coverage": "partial"}
+        with patch("eass.icap.server.run_scan", return_value=result):
+            response = await self.exchange(request("RESPMOD", b"ordinary text"))
+            self.assertIn(b"HTTP/1.1 403 Forbidden", response)
+            self.settings.icap_fail_mode = "open"
+            response = await self.exchange(request("RESPMOD", b"ordinary text"))
+            self.assertIn(b"ICAP/1.0 204 No Content", response)
+
     async def test_suspicious_is_blocked_by_default(self):
         result = {"verdict": "suspicious", "reasons": ["test indicator"]}
         with patch("eass.icap.server.run_scan", return_value=result):

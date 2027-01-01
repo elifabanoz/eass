@@ -1,3 +1,4 @@
+import codecs
 import hashlib
 import os
 from dataclasses import dataclass
@@ -5,6 +6,8 @@ from pathlib import Path
 from uuid import uuid4
 
 from fastapi import UploadFile
+
+HEAD_BYTES = 4096
 
 
 @dataclass(frozen=True)
@@ -32,6 +35,18 @@ def remove_quarantined(path: Path) -> None:
         path.unlink(missing_ok=True)
 
 
+def _is_text(head: bytes) -> bool:
+    encoding = "utf-16" if head.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)) else "utf-8"
+    decoder = codecs.getincrementaldecoder(encoding)()
+    try:
+        # A full head may end in the middle of a multi-byte character.
+        value = decoder.decode(head, final=len(head) < HEAD_BYTES)
+    except UnicodeDecodeError:
+        return False
+    value = value.removeprefix("\ufeff")
+    return bool(value) and all(char.isprintable() or char in "\r\n\t" for char in value)
+
+
 def detect_type(head: bytes) -> str:
     if len(head) >= 64 and head[:2] == b"MZ":
         offset = int.from_bytes(head[0x3C:0x40], "little")
@@ -45,13 +60,8 @@ def detect_type(head: bytes) -> str:
         return "elf"
     if head.startswith(b"\x89PNG\r\n\x1a\n"):
         return "png"
-    if head:
-        try:
-            value = head.decode("utf-8")
-        except UnicodeDecodeError:
-            return "unknown"
-        if all(char.isprintable() or char in "\r\n\t" for char in value):
-            return "text"
+    if _is_text(head):
+        return "text"
     return "unknown"
 
 
@@ -71,13 +81,13 @@ async def store_upload(upload: UploadFile, directory: Path, limit: int) -> Store
                     raise FileTooLarge(f"file exceeds {limit} bytes")
                 sha256.update(chunk)
                 md5.update(chunk)
-                if len(head) < 4096:
-                    head.extend(chunk[: 4096 - len(head)])
+                if len(head) < HEAD_BYTES:
+                    head.extend(chunk[: HEAD_BYTES - len(head)])
                 output.write(chunk)
         if size == 0:
             raise EmptyFile("file is empty")
         os.chmod(path, 0o400)
-        return StoredFile(path, size, sha256.hexdigest(), md5.hexdigest(), detect_type(head))
+        return StoredFile(path, size, sha256.hexdigest(), md5.hexdigest(), detect_type(bytes(head)))
     except BaseException:
         path.unlink(missing_ok=True)
         raise

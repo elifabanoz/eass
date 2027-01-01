@@ -226,13 +226,14 @@ class IcapServer:
             await asyncio.to_thread(_finish_record, scan_id, result, None)
             record_finished = True
             verdict = result.get("verdict")
+            partial = result.get("coverage") == "partial"
             if verdict == "malicious" or (
                 verdict == "suspicious" and settings.icap_suspicious_action == "block"
             ):
                 await _block(
                     writer, scan_id, result["reasons"][0], infection=verdict == "malicious"
                 )
-            elif verdict in {"clean", "suspicious"}:
+            elif verdict in {"clean", "suspicious"} and not partial:
                 await _allow(writer, message)
             else:
                 await self._fail(

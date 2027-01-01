@@ -3,7 +3,7 @@ import unittest
 from io import BytesIO
 from pathlib import Path
 
-from eass.layers.intake import EmptyFile, FileTooLarge, detect_type, store_upload
+from eass.layers.intake import HEAD_BYTES, EmptyFile, FileTooLarge, detect_type, store_upload
 
 
 class AsyncUpload:
@@ -48,6 +48,18 @@ class IntakeTests(unittest.TestCase):
             with self.assertRaises(EmptyFile):
                 complete(store_upload(AsyncUpload(b""), Path(temp), 100))
             self.assertEqual(list(Path(temp).iterdir()), [])
+
+    def test_text_with_split_character_at_head_limit(self):
+        data = b"a" + "\u015f".encode() * 3000
+        self.assertEqual(detect_type(data[:HEAD_BYTES]), "text")
+
+    def test_truncated_character_in_short_file_is_not_text(self):
+        self.assertEqual(detect_type("\u015f".encode()[:1]), "unknown")
+
+    def test_byte_order_marks_are_text(self):
+        for encoding in ("utf-8-sig", "utf-16"):
+            with self.subTest(encoding=encoding):
+                self.assertEqual(detect_type("Write-Host test".encode(encoding)), "text")
 
 
 if __name__ == "__main__":
