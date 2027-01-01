@@ -15,6 +15,7 @@ from eass.icap.protocol import ProtocolError, encode_chunked, parse_encapsulated
 from eass.icap.server import start_server
 from eass.layers.hashrep import EICAR_PARTS
 from eass.models import Scan
+from tests.test_png import PNG
 
 
 def request(method: str, body: bytes, *, allow: bool = True, req_hdr: bool = False) -> bytes:
@@ -69,6 +70,7 @@ class IcapSocketTests(unittest.IsolatedAsyncioTestCase):
             icap_scan_timeout_seconds=10,
             icap_suspicious_action="block",
             icap_fail_mode="closed",
+            icap_allow_png=True,
             max_upload_bytes=1024,
             quarantine_dir=base / "quarantine",
             hash_list_path=base / "hashes.txt",
@@ -222,6 +224,24 @@ class IcapSocketTests(unittest.IsolatedAsyncioTestCase):
             self.settings.icap_fail_mode = "open"
             response = await self.exchange(request("RESPMOD", b"ordinary text"))
             self.assertIn(b"ICAP/1.0 204 No Content", response)
+
+    async def test_plain_png_is_allowed_without_clean_verdict(self):
+        response = await self.exchange(request("RESPMOD", PNG))
+        self.assertIn(b"ICAP/1.0 204 No Content", response)
+        with self.sessions() as session:
+            self.assertIsNone(session.query(Scan).one().result["verdict"])
+
+    async def test_png_with_extra_data_or_disabled_setting_is_blocked(self):
+        response = await self.exchange(request("RESPMOD", PNG + b"MZ"))
+        self.assertIn(b"HTTP/1.1 403 Forbidden", response)
+        self.settings.icap_allow_png = False
+        response = await self.exchange(request("RESPMOD", PNG))
+        self.assertIn(b"HTTP/1.1 403 Forbidden", response)
+
+    async def test_png_is_blocked_when_a_layer_fails(self):
+        with patch("eass.pipeline.yara_scan.scan", side_effect=TimeoutError):
+            response = await self.exchange(request("RESPMOD", PNG))
+        self.assertIn(b"HTTP/1.1 403 Forbidden", response)
 
     async def test_suspicious_is_blocked_by_default(self):
         result = {"verdict": "suspicious", "reasons": ["test indicator"]}

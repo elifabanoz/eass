@@ -141,6 +141,15 @@ def _run_and_clean(path: Path, file_type: str, sha256: str) -> dict:
         remove_quarantined(path)
 
 
+def _is_plain_png(result: dict) -> bool:
+    layers = result.get("layers", {})
+    return (
+        result.get("verdict") is None
+        and layers.get("png", {}).get("well_formed") is True
+        and all(layer.get("status") != "error" for layer in layers.values())
+    )
+
+
 class IcapServer:
     def __init__(self) -> None:
         self.active_connections = 0
@@ -233,7 +242,9 @@ class IcapServer:
                 await _block(
                     writer, scan_id, result["reasons"][0], infection=verdict == "malicious"
                 )
-            elif verdict in {"clean", "suspicious"} and not partial:
+            elif (verdict in {"clean", "suspicious"} and not partial) or (
+                settings.icap_allow_png and _is_plain_png(result)
+            ):
                 await _allow(writer, message)
             else:
                 await self._fail(

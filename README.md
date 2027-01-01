@@ -74,7 +74,7 @@ These figures come from `models/ember_full_lgbm.json`. The official EMBER test s
 
 - ZIP contents are not unpacked and scanned. Analysis of non-PE files is limited.
 - YARA rules cover known patterns only, and detection rates were not measured on live malware. No hash match does not establish that a file is safe.
-- With the default `ICAP_FAIL_MODE=closed`, ICAP blocks file types without full support, including PNG, PDF, and ZIP.
+- With the default `ICAP_FAIL_MODE=closed`, ICAP blocks file types without full support, including PDF and ZIP. PNG files are allowed if no layer failed, nothing matched, and the file structure is valid with no data after the image. Set `ICAP_ALLOW_PNG=false` to block them too. The recorded verdict stays empty, not `clean`.
 - Report recommendations do not automatically quarantine or release files.
 - This Compose setup is for a local demo. `compose.vps.yaml` is deployment preparation; a VPS deployment has not been verified.
 
@@ -88,4 +88,4 @@ python -m pytest -q
 python -c "import eass.api, eass.worker, eass.icap.server"
 ```
 
-The latest local run passed all 92 tests and Ruff checks. GitHub Actions runs the same lint and test commands; check the workflow result for the current commit.
+The latest local run passed all 97 tests and Ruff checks. GitHub Actions runs the same lint and test commands; check the workflow result for the current commit.

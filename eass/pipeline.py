@@ -2,7 +2,7 @@ import logging
 from pathlib import Path
 
 from eass.config import get_settings
-from eass.layers import hashrep, ml, pe_static, yara_scan
+from eass.layers import hashrep, ml, pe_static, png, yara_scan
 from eass.scoring import score_layers
 
 logger = logging.getLogger(__name__)
@@ -23,6 +23,7 @@ def run_scan(path: Path, file_type: str, sha256: str) -> dict:
             lambda: hashrep.check_malwarebazaar(sha256, get_settings().malwarebazaar_key),
         ),
         ("yara", lambda: yara_scan.scan(path, *rule_paths())),
+        ("png", lambda: png.analyze(path) if file_type == "png" else {"status": "skipped"}),
         ("pe", lambda: pe_static.analyze(path) if file_type == "pe" else {"status": "skipped"}),
         (
             "ml",
